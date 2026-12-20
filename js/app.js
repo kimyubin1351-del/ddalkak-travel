@@ -23,6 +23,8 @@ const state = {
   draftTrip: null,
   activePlanId: null,
   activeDay: 1,
+  mapOpen: false,
+  focusPlanId: null,
   sheet: null,
   ui: { deleteConfirmId: null, checklistOpenId: null },
   share: null,
@@ -168,6 +170,8 @@ function navigate(view) {
   if (state.view === 'create') syncCreateInputs();
   state.sheet = null;
   state.share = null;
+  state.mapOpen = false;
+  state.focusPlanId = null;
 
   if (view === 'home') {
     refreshTrips();
@@ -315,6 +319,8 @@ function loadTripForEdit(id) {
   state.draftTrip = trip;
   state.activePlanId = trip.selectedPlanId;
   state.activeDay = 1;
+  state.mapOpen = false;
+  state.focusPlanId = null;
   state.sheet = null;
   state.input = Object.assign(planner.defaultInput(), trip.input);
   state.daysPreview = trip.days;
@@ -411,10 +417,42 @@ function handleAction(action, d, elm, event) {
       if (!trip) return;
       state.activePlanId = d.planId;
       trip.selectedPlanId = d.planId;
+      state.focusPlanId = d.planId;
       state.activeDay = 1;
+      state.mapOpen = false;
       state.sheet = null;
       state.view = 'detail';
       render({ scrollTop: true });
+      break;
+    }
+    case 'focus-plan': {
+      if (!trip || !plan) return;
+      state.activePlanId = d.planId;
+      trip.selectedPlanId = d.planId;
+      state.focusPlanId = d.planId;
+      render();
+      const card = document.getElementById('plan-' + d.planId);
+      if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      break;
+    }
+    case 'toggle-map': {
+      state.mapOpen = !state.mapOpen;
+      render();
+      break;
+    }
+    case 'toggle-rainy-btn': {
+      if (!trip || !plan) return;
+      const on = !plan.isRainyPreview;
+      const changed = planner.applyRainyMode(plan, trip, on);
+      persistIfSaved();
+      render();
+      if (on) {
+        showToast(changed > 0
+          ? '비 오는 날 실내 대체: ' + changed + '곳을 바꾸고 비용·동선을 다시 계산했습니다.'
+          : '바꿀 수 있는 야외 일정이 없습니다.');
+      } else {
+        showToast('원래 일정으로 복구했습니다.');
+      }
       break;
     }
     case 'set-day': {
@@ -594,6 +632,8 @@ function generateTrip() {
   state.draftTrip = planner.createTripFromInput(inp);
   state.activePlanId = state.draftTrip.plans[0].id;
   state.activeDay = 1;
+  state.mapOpen = false;
+  state.focusPlanId = null;
   state.sheet = null;
   state.view = 'plans';
   render({ scrollTop: true });
@@ -814,7 +854,7 @@ function registerServiceWorker() {
   const secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   if (!secure) return;
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js').catch(function (err) {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function (err) {
       if (CONFIG.DEBUG) console.warn('[딸깍여행] 서비스 워커 등록 실패:', err);
     });
   });

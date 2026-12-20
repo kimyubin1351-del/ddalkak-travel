@@ -28,7 +28,7 @@ export const CONFIG = {
 
   // ---------- 앱 표시 ----------
   APP_NAME: '딸깍여행',
-  APP_VERSION: '2.0.0-phase1',
+  APP_VERSION: '2.0.0-r2',
   SERVICE_WORKER_ENABLED: true,
   DEBUG: false
 };
