@@ -1,0 +1,42 @@
+{
+  "name": "딸깍여행 — DDALKAK TRAVEL",
+  "short_name": "딸깍여행",
+  "description": "여행 준비는 딸깍, 설렘은 가득! 목적지와 날짜만 고르면 3가지 콘셉트의 국내 여행 일정과 예상 경비를 만들어 주는 프리미엄 여행 플래너.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121A2B",
+  "theme_color": "#121A2B",
+  "categories": ["travel", "lifestyle", "utilities"],
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "딸깍! 여행 만들기",
+      "short_name": "만들기",
+      "url": "./index.html#create",
+      "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

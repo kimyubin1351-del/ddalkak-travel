@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>딸깍여행 — 여행 준비는 딸깍, 설렘은 가득!</title>
+  <meta name="description" content="목적지와 날짜만 고르면 3가지 콘셉트의 국내 여행 일정과 예상 경비를 한 번에. 딸깍여행 V2.0 Phase 1 PWA.">
+  <meta name="theme-color" content="#121A2B">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="딸깍여행">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preload" as="image" href="assets/hero.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <div class="boot-splash">
+      <div class="boot-mark">
+        <svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <circle cx="24" cy="24" r="21" stroke="#C5A059" stroke-width="1.6"/>
+          <path d="M24 8 L28 20 L40 24 L28 28 L24 40 L20 28 L8 24 L20 20 Z" fill="#C5A059"/>
+          <circle cx="24" cy="24" r="3.2" fill="#121A2B"/>
+        </svg>
+      </div>
+      <p class="boot-title">DDALKAK TRAVEL</p>
+      <p class="boot-sub">딸깍여행을 준비하고 있습니다…</p>
+    </div>
+  </div>
+  <noscript>
+    <div style="max-width:480px;margin:0 auto;padding:24px;font-family:sans-serif;background:#FAF8F4;color:#1E2430;">
+      <h1>딸깍여행</h1>
+      <p>이 앱을 사용하려면 브라우저에서 JavaScript를 허용해 주세요.</p>
+    </div>
+  </noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
