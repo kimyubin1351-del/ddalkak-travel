@@ -131,6 +131,10 @@ function recentTripCard(trip) {
 export function renderHome(state) {
   const trips = state.trips || [];
   const recent = trips.slice(0, 2);
+  const kakaoOn = isKakaoMapReady();
+  const statusDetail = kakaoOn
+    ? '카카오맵 연결됨 · TourAPI · 기상청 · LLM · Supabase 미연동 — 연결 상태 보기'
+    : 'TourAPI · 카카오맵 · 기상청 · LLM · Supabase 미연동 — 연결 상태 보기';
   return '<section class="view view-home">' +
     '<header class="hero">' +
     '<img class="hero-img" src="assets/hero.png" alt="제주 오션뷰 부티크 호텔 테라스">' +
@@ -156,7 +160,7 @@ export function renderHome(state) {
       : '<div class="empty-card"><div class="empty-icon">🧳</div><p><strong>아직 저장한 여행이 없습니다.</strong></p><p class="muted">첫 여행을 딸깍 만들어 보고 저장해 보세요. 저장한 여행은 이 기기에 그대로 유지됩니다.</p><button class="btn btn-outline btn-sm" data-action="start-create">딸깍! 여행 만들기</button></div>') +
     '</section>' +
     '<section class="section">' +
-    '<button class="status-strip" data-nav="guide"><span class="status-dot"></span><span class="status-text"><strong>샘플 데이터로 동작 중</strong><span>TourAPI · 카카오맵 · 기상청 · LLM · Supabase 미연동 — 연결 상태 보기</span></span><span class="chev">›</span></button>' +
+    '<button class="status-strip" data-nav="guide"><span class="status-dot"></span><span class="status-text"><strong>샘플 데이터로 동작 중</strong><span>' + statusDetail + '</span></span><span class="chev">›</span></button>' +
     '</section>' +
     '<p class="footnote">딸깍여행 ' + esc(CONFIG.APP_VERSION) + ' · 가격·영업정보는 샘플 데이터이며 실제와 다를 수 있습니다.</p>' +
     '</main>' +
