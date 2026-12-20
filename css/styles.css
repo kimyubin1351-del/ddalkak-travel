@@ -73,7 +73,7 @@ img { display: block; max-width: 100%; }
   margin: 0 auto;
   background: var(--cream);
   box-shadow: 0 0 60px rgba(0, 0, 0, 0.35);
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* ---------- 부팅 스플래시 ---------- */

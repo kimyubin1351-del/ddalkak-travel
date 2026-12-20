@@ -3,9 +3,9 @@
 > **여행 준비는 딸깍, 설렘은 가득!**
 > 목적지와 날짜만 고르면 3가지 콘셉트의 국내 여행 일정과 예상 경비를 만들어 주는 프리미엄 모바일 여행 플래너입니다.
 
-- **버전**: V2.0.0-phase1
+- **버전**: V2.0.0-r2 (Pretendard Variable 폰트 · 한눈에 보기 UI 개편)
 - **형태**: 빌드 도구 없이 바로 실행되는 정적 PWA (HTML + CSS + ES Modules)
-- **디자인**: 딥 네이비 `#121A2B` · 차콜 `#1E2430` · 크림 화이트 `#FAF8F4` · 샴페인 골드 `#C5A059` · 베이지 `#EDE7DC`
+- **디자인**: Pretendard Variable · 딥 네이비 `#121A2B` · 크림 화이트 `#FAF8F4` · 샴페인 골드 `#C5A059` · 베이지 `#EDE7DC`
 - **설계 문서**: [`docs/01-architecture.md`](docs/01-architecture.md) · [`docs/02-wireframes-and-flows.md`](docs/02-wireframes-and-flows.md) · [`docs/03-database-schema.md`](docs/03-database-schema.md) · [`docs/04-api-and-cost.md`](docs/04-api-and-cost.md) · [`docs/05-roadmap.md`](docs/05-roadmap.md)
 
 ---

@@ -769,6 +769,7 @@ export function renderBudget(state, trip, plan) {
     : (c.isOverBudget
       ? '<strong class="bkpi-status is-over">초과 ' + fmtKRW(c.totalCost - c.budget) + '</strong><small>예산 ' + fmtKRW(c.budget) + '</small>'
       : '<strong class="bkpi-status is-ok">예산 내</strong><small>여유 ' + fmtKRW(c.budgetDiff) + '</small>');
+  const peopleDetail = '성인 ' + trip.input.adults + '명' + (trip.input.children > 0 ? ' · 어린이 ' + trip.input.children + '명' : '');
 
   return '<section class="view view-budget">' +
     topBar({ title: '경비 자동 계산', back: 'detail', right: '<button class="btn btn-sm btn-outline" data-nav="bookings">예약 관리</button>' }) +
@@ -782,7 +783,7 @@ export function renderBudget(state, trip, plan) {
     '<span class="budget-sub">' + c.people + '명 기준 · 숙박 ' + c.rooms + '실</span>' +
     '</div>' +
     '<div class="budget-kpis">' +
-    '<div class="bkpi"><span>1인당</span><strong>' + fmtKRW(c.perPersonCost) + '</strong><small>' + c.people + '명 기준</small></div>' +
+    '<div class="bkpi"><span>1인당</span><strong>' + fmtKRW(c.perPersonCost) + '</strong><small>' + esc(peopleDetail) + '</small></div>' +
     '<div class="bkpi"><span>예산 상태</span>' + budgetStatus + '</div>' +
     '<div class="bkpi"><span>예약 완료</span><strong>' + c.bookingDoneCount + ' / ' + c.bookingRequiredCount + '</strong><small>' + fmtKRW(c.bookedCost) + ' 완료</small></div>' +
     '</div>' +
