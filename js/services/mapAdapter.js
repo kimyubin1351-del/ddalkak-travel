@@ -100,6 +100,7 @@ export function renderKakaoMap(container, points) {
     });
     const bounds = new maps.LatLngBounds();
     const path = [];
+    const pinRecords = [];
     let numbered = 0;
     let stays = 0;
 
@@ -133,12 +134,14 @@ export function renderKakaoMap(container, points) {
         zIndex: 3,
         map: map
       });
+      pinRecords.push({ el: pin, pos: pos });
     }
 
     let hasPolyline = false;
+    let polyline = null;
     if (path.length > 1) {
       hasPolyline = true;
-      new maps.Polyline({
+      polyline = new maps.Polyline({
         path: path,
         strokeWeight: 4,
         strokeColor: '#C5A059',
@@ -148,6 +151,42 @@ export function renderKakaoMap(container, points) {
       });
     }
 
+    // 같은 좌표에 가까워 겹치는 마커(예: 성산 일출 요가 클래스·성산 해녀의 밥상·숙소)는
+    // SVG 미리보기처럼 화면 픽셀 기준으로 살짝 흩어 번호가 서로 가리지 않게 합니다.
+    function scatterPins() {
+      const projection = map.getProjection && map.getProjection();
+      if (!projection || typeof projection.containerPointFromCoords !== 'function') return;
+      const W = container.clientWidth || 0;
+      const H = container.clientHeight || 0;
+      if (!W || !H) return;
+      const placed = [];
+      for (let i = 0; i < pinRecords.length; i++) {
+        const rec = pinRecords[i];
+        const cp = projection.containerPointFromCoords(rec.pos);
+        let x = cp.x;
+        let y = cp.y;
+        for (let attempt = 0; attempt < 14; attempt++) {
+          let clash = false;
+          for (let j = 0; j < placed.length; j++) {
+            const dx = x - placed[j].x;
+            const dy = y - placed[j].y;
+            if (dx * dx + dy * dy < 26 * 26) { clash = true; break; }
+          }
+          if (!clash) break;
+          const ang = (attempt + 1) * (Math.PI / 3) + i * 0.9;
+          const rad = 18 + Math.floor(attempt / 6) * 8;
+          x = Math.max(14, Math.min(W - 14, cp.x + Math.cos(ang) * rad));
+          y = Math.max(14, Math.min(H - 14, cp.y + Math.sin(ang) * rad));
+        }
+        placed.push({ x: x, y: y });
+        const dx = x - cp.x;
+        const dy = y - cp.y;
+        rec.el.style.transform = (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5)
+          ? 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)'
+          : '';
+      }
+    }
+
     // 컨테이너가 display:none → 표시로 바뀐 직후일 수 있으므로
     // 크기를 다시 읽게 한 뒤 bounds를 맞춥니다. (레이아웃 안정 후 한 번 더 보정)
     function fit() {
@@ -155,6 +194,7 @@ export function renderKakaoMap(container, points) {
       map.relayout();
       if (path.length > 1) map.setBounds(bounds);
       else if (path.length === 1) map.setCenter(path[0]);
+      scatterPins();
     }
     fit();
     if (typeof window.requestAnimationFrame === 'function') {
@@ -162,7 +202,7 @@ export function renderKakaoMap(container, points) {
     }
 
     container.setAttribute('data-kakao-rendered', 'true');
-    container.__ddalkakKakao = { map: map, bounds: bounds, path: path, pins: numbered, stays: stays };
+    container.__ddalkakKakao = { map: map, bounds: bounds, path: path, pins: numbered, stays: stays, polyline: polyline };
     return { total: path.length, numbered: numbered, stays: stays, polyline: hasPolyline };
   });
 }
