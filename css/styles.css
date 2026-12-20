@@ -570,6 +570,8 @@ input[type='date'].input { min-height: 44px; }
 .map-empty strong { font-size: 12.5px; }
 .map-empty p { margin: 4px 0 0; font-size: 11px; color: var(--muted); line-height: 1.5; }
 .kakao-map { width: 100%; height: 210px; border-radius: 12px; overflow: hidden; }
+.kakao-pin { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--gold); color: var(--navy); border: 2px solid #FAF8F4; box-sizing: border-box; font-size: 11.5px; font-weight: 800; line-height: 1; box-shadow: 0 2px 6px rgba(18, 26, 43, 0.35); font-variant-numeric: tabular-nums; }
+.kakao-pin-stay { background: var(--navy); color: var(--gold); border-color: var(--gold); }
 .kakao-pin-label { background: rgba(18, 26, 43, 0.88); color: var(--cream); font-size: 10.5px; padding: 3px 7px; border-radius: 8px; white-space: nowrap; }
 
 .day-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 8px; scrollbar-width: none; }

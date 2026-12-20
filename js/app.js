@@ -134,31 +134,34 @@ function render(options) {
 }
 
 function afterRender() {
-  // 카카오맵 어댑터: config.js에 JS 키 + KAKAO_MAP_ENABLED=true 인 경우에만 동작
+  // 카카오맵 실지도: config.js에 JS 키 + KAKAO_MAP_ENABLED=true 인 경우에만 동작
+  // (상세 화면에서 🗺️ 동선 지도 보기를 펼쳤을 때 #kakao-map-canvas 가 렌더됩니다)
   if (state.view === 'detail' && state.draftTrip && isKakaoMapReady()) {
     const container = document.getElementById('route-map');
+    const canvas = document.getElementById('kakao-map-canvas');
     const plan = activePlan();
-    if (container && plan) {
+    if (container && canvas && plan) {
       const day = plan.days.filter(function (d) { return d.day === (state.activeDay || 1); })[0] || plan.days[0];
       const points = [];
       if (day) {
         for (let i = 0; i < day.items.length; i++) {
           const place = dp.getPlace(plan, day.items[i].placeId);
           if (place && typeof place.lat === 'number' && typeof place.lng === 'number') {
-            points.push({ name: place.name, lat: place.lat, lng: place.lng });
+            points.push({ name: place.name, lat: place.lat, lng: place.lng, isStay: place.category === '숙소' });
           }
         }
       }
       if (points.length) {
-        container.innerHTML = '<div class="kakao-map" id="kakao-map-canvas"></div>' +
-          '<p class="map-caption">카카오맵 SDK 연결됨 — 실제 지도에 동선을 표시합니다.</p>';
-        renderKakaoMap(document.getElementById('kakao-map-canvas'), points).catch(function (err) {
-          // 키·도메인 문제 시 정직하게 SVG 미리보기로 폴백
-          if (state.draftTrip) {
-            const fallback = ui.renderRouteMap(plan, day.day);
-            container.innerHTML = (fallback.hasCoords ? fallback.svg + '<div class="map-legend">' + fallback.legend + '</div>' : '') +
-              '<p class="map-caption">카카오맵 SDK를 불러오지 못해 상대 좌표 동선 미리보기로 표시합니다. (사이트 도메인 등록을 확인하세요)</p>';
-          }
+        renderKakaoMap(canvas, points).catch(function (err) {
+          // 키·도메인 문제 등 SDK 로드 실패 시 정직하게 SVG 미리보기로 폴백
+          if (!container.isConnected) return;
+          const fallback = day ? ui.renderRouteMap(plan, day.day) : { hasCoords: false, svg: '', legend: '' };
+          container.innerHTML = (fallback.hasCoords ? fallback.svg + '<div class="map-legend">' + fallback.legend + '</div>' : '') +
+            '<p class="map-caption">카카오맵 SDK를 불러오지 못해 상대 좌표 동선 미리보기로 표시합니다. (사이트 도메인 등록을 확인하세요)</p>';
+          const panel = container.closest ? container.closest('.panel') : null;
+          const badgeEl = panel ? panel.querySelector('.panel-head .badge') : null;
+          if (badgeEl) badgeEl.textContent = 'SVG 폴백';
+          if (CONFIG.DEBUG) console.warn('[딸깍여행] 카카오맵 SDK 실패 → SVG 미리보기로 전환:', err);
         });
       }
     }

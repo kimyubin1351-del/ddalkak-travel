@@ -6,8 +6,8 @@
 //       외부 링크(네이버/카카오 지도 등)는 가로채지 않습니다.
 // ============================================================
 
-// r2: Pretendard 폰트 적용 + 한눈에 보기 UI 개편 (이전 캐시 무효화)
-const CACHE_NAME = 'ddalkak-travel-v2.0-r2';
+// r3: STEP 6 카카오맵 실지도(JS SDK) 활성화 (이전 캐시 무효화)
+const CACHE_NAME = 'ddalkak-travel-v2.0-r3';
 
 const APP_SHELL = [
   './',

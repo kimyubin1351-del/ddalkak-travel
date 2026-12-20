@@ -171,12 +171,16 @@ export function getConnectionStatus() {
       key: 'kakao',
       name: '카카오맵',
       status: kakaoReady ? 'configured' : 'not_connected',
-      statusLabel: kakaoReady ? 'JS 키 설정됨 · 지도 어댑터 사용' : '미연동',
-      summary: '실제 배경지도 위에 동선을 그리고 마커를 표시하는 데 사용합니다.',
-      reason: kakaoKey && !kakaoReady
-        ? 'config.js에 KAKAO_JS_KEY는 있지만 KAKAO_MAP_ENABLED가 false입니다. true로 바꾸고 developers.kakao.com에 사이트 도메인을 등록하세요.'
-        : 'config.js에 카카오 JavaScript 키가 비어 있습니다. JavaScript 키는 도메인 제한(플랫폼 > Web > 사이트 도메인 등록)이 걸린 공개용 키입니다.',
-      alternative: '지금은 실제 위·경도를 상대 좌표로 투영한 SVG 동선 미리보기로 날짜별 핀과 이동 선을 보여 줍니다. 지도 카드에 "상대 좌표 동선 미리보기" 라벨이 표시됩니다.',
+      statusLabel: kakaoReady ? '연결됨 (JS SDK)' : '미연동',
+      summary: '실제 배경지도 위에 번호 마커와 경로선을 그려 날짜별 동선을 보여 주는 데 사용합니다.',
+      reason: kakaoReady
+        ? ''
+        : (kakaoKey && !kakaoReady
+          ? 'config.js에 KAKAO_JS_KEY는 있지만 KAKAO_MAP_ENABLED가 false입니다. true로 바꾸고 developers.kakao.com에 사이트 도메인을 등록하세요.'
+          : 'config.js에 카카오 JavaScript 키가 비어 있습니다. JavaScript 키는 도메인 제한(플랫폼 > Web > 사이트 도메인 등록)이 걸린 공개용 키입니다.'),
+      alternative: kakaoReady
+        ? '상세 화면의 [🗺️ 동선 지도 보기]에서 카카오맵 실지도 위에 번호 마커(숙소는 숙)·경로선이 표시됩니다. 지도 위 장소·가격은 여전히 샘플 데이터이며, SDK 로드에 실패하면 SVG 동선 미리보기로 자동 전환됩니다.'
+        : '지금은 실제 위·경도를 상대 좌표로 투영한 SVG 동선 미리보기로 날짜별 핀과 이동 선을 보여 줍니다. 지도 카드에 "상대 좌표 SVG" 라벨이 표시됩니다.',
       docs: 'docs/04-api-and-cost.md'
     },
     {

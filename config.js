@@ -16,8 +16,8 @@
 
 export const CONFIG = {
   // ---------- 지금 바로 켤 수 있는 클라이언트 설정 ----------
-  KAKAO_JS_KEY: '',            // 카카오맵 JavaScript 키 (도메인 등록 후 입력)
-  KAKAO_MAP_ENABLED: false,    // true + KAKAO_JS_KEY 입력 시 실제 카카오 지도 어댑터 사용
+  KAKAO_JS_KEY: '9fc16e0d6e43bd41d23718f0319e45b7', // 카카오맵 JavaScript 키 (UMap 1.7과 공용 · https://kimyubin1351-del.github.io 도메인 등록됨)
+  KAKAO_MAP_ENABLED: true,     // true + KAKAO_JS_KEY 입력 시 실제 카카오 지도 어댑터 사용
 
   // ---------- Phase 2: 서버리스 프록시 (Vercel Functions 등) ----------
   API_PROXY_BASE_URL: '',      // 예: 'https://ddalkak-travel.vercel.app/api'
@@ -28,7 +28,7 @@ export const CONFIG = {
 
   // ---------- 앱 표시 ----------
   APP_NAME: '딸깍여행',
-  APP_VERSION: '2.0.0-r2',
+  APP_VERSION: '2.0.0-r3',
   SERVICE_WORKER_ENABLED: true,
   DEBUG: false
 };

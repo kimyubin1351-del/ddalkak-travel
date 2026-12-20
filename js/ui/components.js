@@ -9,6 +9,7 @@ import { CONCEPTS, CONCEPT_ORDER, REGIONS, REGION_ORDER, SLOT_LABELS, CATEGORY_I
 import * as dp from '../services/dataProvider.js';
 import * as links from '../services/links.js';
 import { formatDateKR, tripLengthLabel, getPlanPaceLabel, totalPeople } from '../services/planner.js';
+import { isKakaoMapReady } from '../services/mapAdapter.js';
 import { CONFIG } from '../../config.js';
 
 // ---------- 유틸 ----------
@@ -550,13 +551,22 @@ export function renderDetail(state, trip, plan) {
   const rainyOn = !!plan.isRainyPreview;
   const saved = !!trip.savedAt;
   const mapOpen = !!state.mapOpen;
+  const kakaoOn = isKakaoMapReady();
   const mapData = renderRouteMap(plan, day.day);
 
-  const mapHtml = mapData.hasCoords
-    ? mapData.svg + '<div class="map-legend">' + mapData.legend + '</div>' +
-      '<p class="map-caption">카카오맵 API 연결 전: 상대 좌표 동선 미리보기 (실제 지도는 API 키 등록 후 전환)</p>'
-    : '<div class="map-empty"><strong>좌표 정보 없음</strong><p>TourAPI 연동 전 템플릿 일정이라 실제 지도를 그릴 좌표가 없습니다. 연동 후 이 자리에 실제 지도가 표시됩니다.</p></div>' +
+  let mapHtml;
+  if (mapData.hasCoords && kakaoOn) {
+    // 실제 카카오맵 타일은 app.js afterRender()가 이 캔버스에 그립니다.
+    mapHtml = '<div class="kakao-map" id="kakao-map-canvas" role="img" aria-label="' + day.day + '일차 카카오맵 동선"></div>' +
+      '<div class="map-legend">' + mapData.legend + '</div>' +
+      '<p class="map-caption">카카오맵 실지도 · 장소·가격은 샘플 데이터</p>';
+  } else if (mapData.hasCoords) {
+    mapHtml = mapData.svg + '<div class="map-legend">' + mapData.legend + '</div>' +
       '<p class="map-caption">카카오맵 API 연결 전: 상대 좌표 동선 미리보기 (실제 지도는 API 키 등록 후 전환)</p>';
+  } else {
+    mapHtml = '<div class="map-empty"><strong>좌표 정보 없음</strong><p>TourAPI 연동 전 템플릿 일정이라 실제 지도를 그릴 좌표가 없습니다. 연동 후 이 자리에 실제 지도가 표시됩니다.</p></div>' +
+      '<p class="map-caption">' + (kakaoOn ? '좌표가 없어 카카오맵을 표시할 수 없습니다.' : '카카오맵 API 연결 전: 상대 좌표 동선 미리보기 (실제 지도는 API 키 등록 후 전환)') + '</p>';
+  }
 
   const dayTabs = plan.days.map(function (d) {
     return '<button class="day-tab' + (d.day === day.day ? ' active' : '') + '" data-action="set-day" data-day="' + d.day + '"><strong>' + d.day + '일차</strong><span>' + (d.date ? formatDateKR(d.date) : '') + '</span></button>';
@@ -602,7 +612,7 @@ export function renderDetail(state, trip, plan) {
 
     (mapOpen
       ? '<div class="panel map-panel">' +
-        '<div class="panel-head"><h3>동선 미리보기 · ' + day.day + '일차</h3><span class="badge ' + (mapData.hasCoords ? 'badge-gold' : 'badge-warn') + '">' + (mapData.hasCoords ? '상대 좌표 SVG' : '좌표 없음') + '</span></div>' +
+        '<div class="panel-head"><h3>' + ((kakaoOn && mapData.hasCoords) ? '동선 지도' : '동선 미리보기') + ' · ' + day.day + '일차</h3><span class="badge ' + (mapData.hasCoords ? 'badge-gold' : 'badge-warn') + '">' + (mapData.hasCoords ? (kakaoOn ? '카카오맵 실지도' : '상대 좌표 SVG') : '좌표 없음') + '</span></div>' +
         '<div id="route-map" data-day="' + day.day + '">' + mapHtml + '</div>' +
         '</div>'
       : '') +
@@ -983,6 +993,7 @@ export function renderShareModal(state, trip, text, canNativeShare) {
 // ---------- 가이드 화면 ----------
 export function renderGuide(state) {
   const list = dp.getConnectionStatus();
+  const kakaoOn = isKakaoMapReady();
   const cards = list.map(function (s) {
     const cls = s.status === 'active' ? 'status-active' : (s.status === 'configured' ? 'status-config' : 'status-off');
     return '<article class="status-card ' + cls + '">' +
@@ -1016,8 +1027,8 @@ export function renderGuide(state) {
     '<h3 class="group-title">지금 되는 것 / Phase 2에서 연결되는 것</h3>' +
     '<div class="panel">' +
     '<div class="two-col two-col-list">' +
-    '<div class="mini-card"><span class="mini-label">지금 되는 것 (Phase 1)</span><ul class="ticks"><li>5개 지역 샘플 데이터 3콘셉트 일정 생성</li><li>Haversine 기반 동선·이동시간·비용 계산</li><li>100점 7항목 완성도 점수</li><li>장소 교체·비 오는 날 실내 보기 재계산</li><li>경비·예약 관리·localStorage 저장</li><li>준비물 체크리스트·공유 텍스트</li><li>SVG 동선 미리보기 · PWA 오프라인 캐시</li></ul></div>' +
-    '<div class="mini-card"><span class="mini-label">Phase 2에서 연결</span><ul class="ticks"><li>TourAPI 전국 실제 장소·운영정보 (프록시)</li><li>카카오맵 JS SDK 실제 지도 (config.js)</li><li>기상청 단기예보 연동 자동 실내 대체</li><li>LLM 일정 조정·장소 검증 (프록시)</li><li>Supabase 저장·기기 간 동기화</li><li>Android TWA/Capacitor 앱 포장</li></ul></div>' +
+    '<div class="mini-card"><span class="mini-label">지금 되는 것 (Phase 1)</span><ul class="ticks"><li>5개 지역 샘플 데이터 3콘셉트 일정 생성</li><li>Haversine 기반 동선·이동시간·비용 계산</li><li>100점 7항목 완성도 점수</li><li>장소 교체·비 오는 날 실내 보기 재계산</li><li>경비·예약 관리·localStorage 저장</li><li>준비물 체크리스트·공유 텍스트</li>' + (kakaoOn ? '<li>카카오맵 실지도(번호 마커·경로선, 실패 시 SVG 폴백)</li>' : '<li>SVG 동선 미리보기</li>') + '<li>PWA 오프라인 캐시</li></ul></div>' +
+    '<div class="mini-card"><span class="mini-label">Phase 2에서 연결</span><ul class="ticks"><li>TourAPI 전국 실제 장소·운영정보 (프록시)</li>' + (kakaoOn ? '' : '<li>카카오맵 JS SDK 실제 지도 (config.js)</li>') + '<li>기상청 단기예보 연동 자동 실내 대체</li><li>LLM 일정 조정·장소 검증 (프록시)</li><li>Supabase 저장·기기 간 동기화</li><li>Android TWA/Capacitor 앱 포장</li></ul></div>' +
     '</div></div>' +
 
     '<div class="panel doc-panel">' +
@@ -1029,7 +1040,7 @@ export function renderGuide(state) {
     '<a class="doc-link" href="docs/05-roadmap.md" target="_blank" rel="noopener noreferrer">05. 1~11단계 개발 로드맵 ↗</a>' +
     '</div>' +
 
-    '<p class="footnote center">딸깍여행 V2.0 · Phase 1 PWA · 설정: config.js (키 없음, 빈 값)</p>' +
+    '<p class="footnote center">딸깍여행 V2.0 · ' + esc(CONFIG.APP_VERSION) + ' · 설정: config.js' + (kakaoOn ? ' (카카오맵 JS 키 연결됨)' : ' (키 없음, 빈 값)') + '</p>' +
     '</main>' +
     '</section>';
 }
