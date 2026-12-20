@@ -356,8 +356,9 @@ function renderCompareTable(state, trip) {
 export function renderPlanCard(plan, trip, state) {
   const c = plan.computed;
   const concept = CONCEPTS[plan.concept];
-  const srcKind = plan.dataMode === 'sample' ? 'sample' : 'warn';
-  const srcLabel = plan.dataMode === 'sample' ? '샘플 데이터' : '정보 확인 필요 · 템플릿';
+  const liveTour = plan.liveSource === DATA_SOURCE.TOURAPI;
+  const srcKind = liveTour ? 'live' : (plan.dataMode === 'sample' ? 'sample' : 'warn');
+  const srcLabel = liveTour ? 'TourAPI 실데이터' : (plan.dataMode === 'sample' ? '샘플 데이터' : '정보 확인 필요 · 템플릿');
   const rec = isStyleRecommended(plan, trip.input);
   const focusedId = (state && state.focusPlanId) || trip.selectedPlanId || '';
   const focused = focusedId === plan.id;
@@ -561,9 +562,12 @@ export function renderDetail(state, trip, plan) {
   let mapHtml;
   if (mapData.hasCoords && kakaoOn) {
     // 실제 카카오맵 타일은 app.js afterRender()가 이 캔버스에 그립니다.
+    const mapCaption = plan.liveSource === DATA_SOURCE.TOURAPI
+      ? '카카오맵 실지도 · TourAPI 실데이터 (요금은 현장 확인)'
+      : '카카오맵 실지도 · 장소·가격은 샘플 데이터';
     mapHtml = '<div class="kakao-map" id="kakao-map-canvas" role="img" aria-label="' + day.day + '일차 카카오맵 동선"></div>' +
       '<div class="map-legend">' + mapData.legend + '</div>' +
-      '<p class="map-caption">카카오맵 실지도 · 장소·가격은 샘플 데이터</p>';
+      '<p class="map-caption">' + mapCaption + '</p>';
   } else if (mapData.hasCoords) {
     mapHtml = mapData.svg + '<div class="map-legend">' + mapData.legend + '</div>' +
       '<p class="map-caption">카카오맵 API 연결 전: 상대 좌표 동선 미리보기 (실제 지도는 API 키 등록 후 전환)</p>';
@@ -601,7 +605,7 @@ export function renderDetail(state, trip, plan) {
     '<div class="detail-idtext">' +
     '<h2 class="detail-plan-name">' + esc(plan.name) + '</h2>' +
     '<p class="detail-tagline">' + esc(plan.tagline) + '</p>' +
-    '<div class="detail-tags">' + badge(plan.dataMode === 'sample' ? '샘플 데이터' : '정보 확인 필요 · 템플릿', plan.dataMode === 'sample' ? 'sample' : 'warn') +
+    '<div class="detail-tags">' + (plan.liveSource === DATA_SOURCE.TOURAPI ? badge('TourAPI 실데이터', 'live') : badge(plan.dataMode === 'sample' ? '샘플 데이터' : '정보 확인 필요 · 템플릿', plan.dataMode === 'sample' ? 'sample' : 'warn')) +
     '<span class="score-pill">완성도 ' + plan.score.total + '/100</span>' + (rainyOn ? badge('비 오는 날 모드', 'rain') : '') + '</div>' +
     '</div></div>' +
 
@@ -639,7 +643,7 @@ export function renderDetail(state, trip, plan) {
     '<button class="btn btn-outline" data-nav="bookings">예약 관리 <span class="count-pill">' + c.bookingDoneCount + '/' + c.bookingRequiredCount + '</span></button>' +
     '<button class="btn btn-gold" data-action="save-trip">' + (saved ? '✓ 저장됨' : '여행 저장') + '</button>' +
     '</div>' +
-    '<p class="footnote center">' + (plan.dataMode === 'sample' ? '모든 장소는 샘플 데이터입니다 — 예약 전 실제 정보를 확인하세요.' : '템플릿 슬롯입니다 — 실제 장소 정보는 TourAPI 연동 후 표시됩니다.') + '</p>' +
+    '<p class="footnote center">' + (plan.liveSource === DATA_SOURCE.TOURAPI ? 'TourAPI(한국관광공사) 실데이터 기준입니다 — 요금·운영정보는 방문 전 확인하세요.' : (plan.dataMode === 'sample' ? '모든 장소는 샘플 데이터입니다 — 예약 전 실제 정보를 확인하세요.' : '템플릿 슬롯입니다 — 실제 장소 정보는 TourAPI 연동 후 표시됩니다.')) + '</p>' +
     '</main>' +
     '</section>';
 }
@@ -710,6 +714,9 @@ export function renderSheet(state, trip, plan) {
     ]
     : links.getPlaceLinks(place, prevPlace);
 
+  const isTourApi = place.dataSource === DATA_SOURCE.TOURAPI;
+  const td = place.tourDetail || null;
+
   const linkHtml = linksList.map(function (l) {
     return '<a class="ext-link" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer"><strong>' + esc(l.label) + '</strong><span>' + esc(l.sub) + '</span><em>↗</em></a>';
   }).join('');
@@ -730,13 +737,26 @@ export function renderSheet(state, trip, plan) {
     '<div class="info-row"><span>일정</span><strong>' + day.day + '일차 ' + esc(item.startTime) + ' · ' + (place.category === '숙소' ? '1박' : '체류 ' + item.durationMin + '분') + ' · 예상 ' + fmtKRW(item.cost) + '</strong></div>' +
     '<div class="info-row"><span>가격</span><strong>' + fmtKRW(place.price) + ' · ' + esc(place.priceNote) + '</strong></div>' +
     '<div class="info-row"><span>예약</span><strong>' + esc(place.bookingNote) + '</strong></div>' +
-    (isTemplate ? '<div class="info-row"><span>영업시간</span><strong>정보 확인 필요</strong></div>' : '<div class="info-row"><span>영업시간·메뉴</span><strong>샘플 데이터 — 방문 전 실제 정보 확인 필요</strong></div>') +
+    (isTemplate
+      ? '<div class="info-row"><span>영업시간</span><strong>정보 확인 필요</strong></div>'
+      : (isTourApi
+        ? '<div class="info-row"><span>운영시간</span><strong>' + esc(td && td.hours ? td.hours : (td ? 'TourAPI 운영시간 정보 없음' : 'TourAPI 상세 정보 불러오는 중…')) + '</strong></div>' +
+          (td && td.restDate ? '<div class="info-row"><span>휴무일</span><strong>' + esc(td.restDate) + '</strong></div>' : '') +
+          (td && td.admission ? '<div class="info-row"><span>이용요금</span><strong>' + esc(td.admission) + '</strong></div>' : '') +
+          (td && td.parking ? '<div class="info-row"><span>주차</span><strong>' + esc(td.parking) + '</strong></div>' : '') +
+          (td && td.firstMenu ? '<div class="info-row"><span>대표메뉴</span><strong>' + esc(td.firstMenu) + '</strong></div>' : '') +
+          (td && td.eventPeriod ? '<div class="info-row"><span>행사기간</span><strong>' + esc(td.eventPeriod) + '</strong></div>' : '') +
+          (td && (td.infoCenter || place.tel) ? '<div class="info-row"><span>문의</span><strong>' + esc(td.infoCenter || place.tel) + '</strong></div>' : '') +
+          (td && td.homepageUrl ? '<div class="info-row"><span>홈페이지</span><strong><a href="' + esc(td.homepageUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(td.homepageUrl) + '</a></strong></div>' : '')
+        : '<div class="info-row"><span>영업시간·메뉴</span><strong>샘플 데이터 — 방문 전 실제 정보 확인 필요</strong></div>')) +
     (place.tags && place.tags.length ? '<div class="info-tags">' + place.tags.map(function (t) { return '<span class="tag">#' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
     '</div>' +
     '<div class="link-grid">' + linkHtml + '</div>' +
     (isTemplate
       ? '<p class="notice-small">이 장소는 "정보 확인 필요" 템플릿 슬롯입니다. TourAPI 연동 후 실제 장소 정보와 링크가 채워지고, 지금 링크는 지역+유형 검색으로 연결됩니다.</p>'
-      : '<p class="notice-small">외부 링크는 새 창에서 열립니다. 샘플 데이터 기준의 검색 링크이므로 실제 업체·영업 정보는 검색 결과에서 확인하세요.</p>') +
+      : (isTourApi
+        ? '<p class="notice-small">TourAPI(한국관광공사) 실데이터 기준입니다. 요금·운영정보는 방문 전 한 번 더 확인하세요.</p>'
+        : '<p class="notice-small">외부 링크는 새 창에서 열립니다. 샘플 데이터 기준의 검색 링크이므로 실제 업체·영업 정보는 검색 결과에서 확인하세요.</p>')) +
     '<div class="sheet-actions">' +
     (isTemplate
       ? '<p class="notice-small">장소 교체는 TourAPI 연동 후 같은 유형의 실제 후보로 제공됩니다.</p>'
@@ -788,7 +808,7 @@ export function renderBudget(state, trip, plan) {
   return '<section class="view view-budget">' +
     topBar({ title: '경비 자동 계산', back: 'detail', right: '<button class="btn btn-sm btn-outline" data-nav="bookings">예약 관리</button>' }) +
     '<main class="page-body">' +
-    '<div class="plan-mini"><span class="badge badge-' + (plan.dataMode === 'sample' ? 'sample' : 'warn') + '">' + (plan.dataMode === 'sample' ? '샘플 데이터' : '정보 확인 필요') + '</span><strong>' + esc(plan.name) + '</strong></div>' +
+    '<div class="plan-mini"><span class="badge badge-' + (plan.liveSource === DATA_SOURCE.TOURAPI ? 'live' : (plan.dataMode === 'sample' ? 'sample' : 'warn')) + '">' + (plan.liveSource === DATA_SOURCE.TOURAPI ? 'TourAPI 실데이터' : (plan.dataMode === 'sample' ? '샘플 데이터' : '정보 확인 필요')) + '</span><strong>' + esc(plan.name) + '</strong></div>' +
 
     '<div class="budget-hero">' +
     '<div class="budget-hero-top">' +
@@ -877,7 +897,7 @@ export function renderBookings(state, trip, plan) {
   return '<section class="view view-bookings">' +
     topBar({ title: '예약 통합 관리', back: 'detail', right: '<button class="btn btn-sm btn-outline" data-nav="budget">경비 보기</button>' }) +
     '<main class="page-body">' +
-    '<div class="plan-mini"><span class="badge badge-' + (plan.dataMode === 'sample' ? 'sample' : 'warn') + '">' + (plan.dataMode === 'sample' ? '샘플 데이터' : '정보 확인 필요') + '</span><strong>' + esc(plan.name) + '</strong></div>' +
+    '<div class="plan-mini"><span class="badge badge-' + (plan.liveSource === DATA_SOURCE.TOURAPI ? 'live' : (plan.dataMode === 'sample' ? 'sample' : 'warn')) + '">' + (plan.liveSource === DATA_SOURCE.TOURAPI ? 'TourAPI 실데이터' : (plan.dataMode === 'sample' ? '샘플 데이터' : '정보 확인 필요')) + '</span><strong>' + esc(plan.name) + '</strong></div>' +
 
     '<div class="panel booking-summary">' +
     '<div class="booking-summary-top"><div><span class="bs-label">예약 진행률</span><strong>' + c.bookingDoneCount + ' / ' + required.length + '건 완료</strong></div><span class="badge badge-gold">' + fmtKRW(c.bookedCost) + ' 예약 완료</span></div>' +
@@ -998,6 +1018,7 @@ export function renderShareModal(state, trip, text, canNativeShare) {
 export function renderGuide(state) {
   const list = dp.getConnectionStatus();
   const kakaoOn = isKakaoMapReady();
+  const proxyOn = dp.isProxyConfigured();
   const cards = list.map(function (s) {
     const cls = s.status === 'active' ? 'status-active' : (s.status === 'configured' ? 'status-config' : 'status-off');
     return '<article class="status-card ' + cls + '">' +
@@ -1031,8 +1052,8 @@ export function renderGuide(state) {
     '<h3 class="group-title">지금 되는 것 / Phase 2에서 연결되는 것</h3>' +
     '<div class="panel">' +
     '<div class="two-col two-col-list">' +
-    '<div class="mini-card"><span class="mini-label">지금 되는 것 (Phase 1)</span><ul class="ticks"><li>5개 지역 샘플 데이터 3콘셉트 일정 생성</li><li>Haversine 기반 동선·이동시간·비용 계산</li><li>100점 7항목 완성도 점수</li><li>장소 교체·비 오는 날 실내 보기 재계산</li><li>경비·예약 관리·localStorage 저장</li><li>준비물 체크리스트·공유 텍스트</li>' + (kakaoOn ? '<li>카카오맵 실지도(번호 마커·경로선, 실패 시 SVG 폴백)</li>' : '<li>SVG 동선 미리보기</li>') + '<li>PWA 오프라인 캐시</li></ul></div>' +
-    '<div class="mini-card"><span class="mini-label">Phase 2에서 연결</span><ul class="ticks"><li>TourAPI 전국 실제 장소·운영정보 (프록시)</li>' + (kakaoOn ? '' : '<li>카카오맵 JS SDK 실제 지도 (config.js)</li>') + '<li>기상청 단기예보 연동 자동 실내 대체</li><li>LLM 일정 조정·장소 검증 (프록시)</li><li>Supabase 저장·기기 간 동기화</li><li>Android TWA/Capacitor 앱 포장</li></ul></div>' +
+    '<div class="mini-card"><span class="mini-label">지금 되는 것 (Phase 1)</span><ul class="ticks"><li>5개 지역 샘플 데이터 3콘셉트 일정 생성</li><li>Haversine 기반 동선·이동시간·비용 계산</li><li>100점 7항목 완성도 점수</li><li>장소 교체·비 오는 날 실내 보기 재계산</li><li>경비·예약 관리·localStorage 저장</li><li>준비물 체크리스트·공유 텍스트</li>' + (proxyOn ? '<li>TourAPI 프록시(/api/tourapi) 실데이터 어댑터(실패 시 샘플 폴백)</li>' : '') + (kakaoOn ? '<li>카카오맵 실지도(번호 마커·경로선, 실패 시 SVG 폴백)</li>' : '<li>SVG 동선 미리보기</li>') + '<li>PWA 오프라인 캐시</li></ul></div>' +
+    '<div class="mini-card"><span class="mini-label">Phase 2에서 연결</span><ul class="ticks">' + (proxyOn ? '' : '<li>TourAPI 전국 실제 장소·운영정보 (프록시)</li>') + (kakaoOn ? '' : '<li>카카오맵 JS SDK 실제 지도 (config.js)</li>') + '<li>기상청 단기예보 연동 자동 실내 대체</li><li>LLM 일정 조정·장소 검증 (프록시)</li><li>Supabase 저장·기기 간 동기화</li><li>Android TWA/Capacitor 앱 포장</li></ul></div>' +
     '</div></div>' +
 
     '<div class="panel doc-panel">' +
@@ -1044,7 +1065,7 @@ export function renderGuide(state) {
     '<a class="doc-link" href="docs/05-roadmap.md" target="_blank" rel="noopener noreferrer">05. 1~11단계 개발 로드맵 ↗</a>' +
     '</div>' +
 
-    '<p class="footnote center">딸깍여행 V2.0 · ' + esc(CONFIG.APP_VERSION) + ' · 설정: config.js' + (kakaoOn ? ' (카카오맵 JS 키 연결됨)' : ' (키 없음, 빈 값)') + '</p>' +
+    '<p class="footnote center">딸깍여행 V2.0 · ' + esc(CONFIG.APP_VERSION) + ' · 설정: config.js' + (kakaoOn ? ' (카카오맵 JS 키 연결됨)' : '') + (proxyOn ? ' (TourAPI 프록시 설정됨)' : (kakaoOn ? '' : ' (키 없음, 빈 값)')) + '</p>' +
     '</main>' +
     '</section>';
 }

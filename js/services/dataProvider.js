@@ -17,6 +17,45 @@
 import { CONFIG } from '../../config.js';
 import { REGIONS, PLACES, REGION_ALIASES, DATA_SOURCE } from '../data/sampleData.js';
 
+// ---------- STEP 5: TourAPI 프록시(실데이터) 상태 ----------
+const TOURAPI_TIMEOUT_MS = 8000;
+// 5개 샘플 지역 → TourAPI areaCode (프록시가 region 이름으로도 찾지만 명시적으로 전달)
+const REGION_AREA_CODES = { jeju: 39, busan: 6, gyeongju: 35, yeosu: 38, gangneung: 32 };
+// 프록시에서 받아 변환한 실데이터 장소 (regionKey → place[])
+const remoteRegionPlaces = {};
+const remoteStatus = { lastError: null, lastRegionKey: null, lastFetchedAt: null, lastDetailAt: null };
+
+export function getProxyBaseUrl() {
+  return String(CONFIG.API_PROXY_BASE_URL || '').trim().replace(/\/+$/, '');
+}
+
+export function isProxyConfigured() {
+  return !!getProxyBaseUrl();
+}
+
+export function getRemoteStatus() {
+  const loadedRegions = Object.keys(remoteRegionPlaces).filter(function (k) {
+    return remoteRegionPlaces[k] && remoteRegionPlaces[k].length;
+  });
+  return {
+    configured: isProxyConfigured(),
+    lastError: remoteStatus.lastError,
+    lastRegionKey: remoteStatus.lastRegionKey,
+    lastFetchedAt: remoteStatus.lastFetchedAt,
+    lastDetailAt: remoteStatus.lastDetailAt,
+    loadedRegions: loadedRegions
+  };
+}
+
+export function clearRemotePlaces() {
+  const keys = Object.keys(remoteRegionPlaces);
+  for (let i = 0; i < keys.length; i++) delete remoteRegionPlaces[keys[i]];
+  remoteStatus.lastError = null;
+  remoteStatus.lastRegionKey = null;
+  remoteStatus.lastFetchedAt = null;
+  remoteStatus.lastDetailAt = null;
+}
+
 // ---- 지역 해석 ----
 export function resolveRegionKey(text) {
   if (!text) return null;
@@ -44,7 +83,21 @@ export function getRegion(regionKey) {
 }
 
 export function getRegionPlaces(regionKey) {
+  // 실데이터(TourAPI)가 로드된 지역은 실데이터를, 그 외에는 샘플 데이터를 돌려줍니다.
+  if (regionKey && remoteRegionPlaces[regionKey] && remoteRegionPlaces[regionKey].length) {
+    return remoteRegionPlaces[regionKey];
+  }
   return regionKey && PLACES[regionKey] ? PLACES[regionKey] : [];
+}
+
+function getRemotePlace(regionKey, placeId) {
+  if (regionKey && remoteRegionPlaces[regionKey]) {
+    const list = remoteRegionPlaces[regionKey];
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === placeId) return list[i];
+    }
+  }
+  return null;
 }
 
 export function getSamplePlace(regionKey, placeId) {
@@ -62,6 +115,14 @@ export function getPlace(plan, placeId) {
   if (regionKey) {
     const p = getSamplePlace(regionKey, placeId);
     if (p) return p;
+    const rp = getRemotePlace(regionKey, placeId);
+    if (rp) return rp;
+  }
+  // regionKey가 없거나 다른 지역으로 저장된 plan이라도 로드된 실데이터에서 찾아봅니다.
+  const remoteKeys = Object.keys(remoteRegionPlaces);
+  for (let i = 0; i < remoteKeys.length; i++) {
+    const found = getRemotePlace(remoteKeys[i], placeId);
+    if (found) return found;
   }
   if (plan.templatePlaces && plan.templatePlaces[placeId]) {
     return plan.templatePlaces[placeId];
@@ -139,6 +200,213 @@ export function getSwapCandidates(plan, place, options) {
   return list;
 }
 
+// ---------- STEP 5: TourAPI 실데이터 어댑터 ----------
+const APP_CATEGORIES = { '숙소': true, '음식점': true, '관광지': true, '카페': true, '체험': true };
+const CAFE_TITLE_RE = /카페|커피|찻집|티하우스|베이커리|제과|디저트|브런치/;
+
+function mapTourCategory(rawCategory, contentTypeId, name) {
+  if (rawCategory && APP_CATEGORIES[rawCategory]) {
+    if (rawCategory === '음식점' && CAFE_TITLE_RE.test(String(name || ''))) return '카페';
+    return rawCategory;
+  }
+  const t = Number(contentTypeId) || 0;
+  if (t === 39) return CAFE_TITLE_RE.test(String(name || '')) ? '카페' : '음식점';
+  if (t === 32) return '숙소';
+  if (t === 28) return '체험';
+  if (t === 12 || t === 14 || t === 15 || t === 25 || t === 38) return '관광지';
+  return '관광지';
+}
+
+// 프록시가 정규화해 돌려준 TourAPI 항목 → 플래너가 바로 쓰는 장소 객체
+// (가격은 TourAPI가 제공하지 않으므로 0원 + '요금 정보 미제공'으로 정직하게 둠)
+export function toAppPlaceFromTourApi(item, regionKey) {
+  if (!item) return null;
+  if (item.lat === null || item.lat === undefined || item.lat === '' || item.lng === null || item.lng === undefined || item.lng === '') return null;
+  const lat = Number(item.lat);
+  const lng = Number(item.lng);
+  if (!isFinite(lat) || !isFinite(lng) || lat === 0 || lng === 0) return null;
+  const name = String(item.name || item.title || '').trim();
+  if (!name) return null;
+  const contentId = String(item.contentId || (String(item.id || '').indexOf('tourapi-') === 0 ? String(item.id).slice(8) : '')).trim();
+  const region = regionKey && REGIONS[regionKey] ? REGIONS[regionKey] : null;
+  const category = mapTourCategory(item.category, item.contentTypeId, name);
+  const isStay = category === '숙소';
+  const SLOTS = { '숙소': ['stay'], '음식점': ['lunch', 'dinner'], '카페': ['cafe'], '관광지': ['morning', 'afternoon'], '체험': ['morning', 'afternoon'] };
+  const CONCEPT_W = { '숙소': [5, 4, 3], '음식점': [3, 5, 4], '카페': [5, 3, 3], '관광지': [4, 3, 4], '체험': [3, 2, 5] };
+  const DURATION = { '숙소': 0, '음식점': 80, '카페': 60, '관광지': 90, '체험': 120 };
+  const cw = CONCEPT_W[category] || [4, 3, 4];
+  const isIndoor = (item.isIndoor === true || item.isIndoor === false) ? item.isIndoor : null;
+  return {
+    id: 'tourapi-' + (contentId || ((regionKey || 'region') + '-' + name.replace(/\s+/g, '-').slice(0, 24))),
+    region: regionKey || '',
+    regionName: region ? region.name : '',
+    name: name,
+    category: category,
+    tag: '',
+    slots: (SLOTS[category] || ['morning', 'afternoon']).slice(),
+    lat: lat,
+    lng: lng,
+    address: item.address || ('주소 정보 없음' + (region ? ' (' + region.name + ')' : '')),
+    desc: item.overview || item.desc || 'TourAPI 실데이터 — 상세 정보는 장소 상세에서 확인하세요.',
+    durationMin: DURATION[category] !== undefined ? DURATION[category] : 90,
+    price: 0,
+    priceUnit: isStay ? 'perNight' : 'perPerson',
+    priceNote: '요금 정보 미제공 · 현장 확인',
+    indoor: isIndoor === true,
+    indoorKnown: isIndoor !== null,
+    bookingRequired: isStay || category === '체험',
+    bookingNote: '예약 여부는 업체에 확인하세요 (TourAPI)',
+    tags: [],
+    concepts: { healing: cw[0], gourmet: cw[1], activity: cw[2] },
+    dataSource: DATA_SOURCE.TOURAPI,
+    verified: true,
+    needsCheck: false,
+    rainyAlternativeId: null,
+    searchQuery: name + (region ? ' ' + region.name : ''),
+    contentId: contentId,
+    contentTypeId: item.contentTypeId || null,
+    tel: item.tel || '',
+    image: item.image || '',
+    isIndoor: isIndoor,
+    tourDetail: null
+  };
+}
+
+function fetchJsonWithTimeout(url, timeoutMs) {
+  const ms = Number(timeoutMs) || TOURAPI_TIMEOUT_MS;
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, ms);
+  const opts = { method: 'GET', mode: 'cors', headers: { Accept: 'application/json' } };
+  if (ctrl) opts.signal = ctrl.signal;
+  return fetch(url, opts).then(function (res) {
+    return res.text().then(function (txt) {
+      clearTimeout(timer);
+      let data = null;
+      try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = null; }
+      return { res: res, data: data };
+    });
+  }).catch(function (err) {
+    clearTimeout(timer);
+    throw err;
+  });
+}
+
+// regionName 예: '제주' → TourAPI 실데이터 조회 후 변환
+// 반환: { ok, configured, status?, error?, places:[], fallback:'sample'|'template' }
+//   - API_PROXY_BASE_URL이 비어 있거나 프록시가 503/실패 → ok:false, places:[] (기존 샘플/템플릿 유지)
+export function fetchRegionPlacesRemote(regionName, options) {
+  const opts = options || {};
+  const base = getProxyBaseUrl();
+  const regionKey = resolveRegionKey(regionName) || opts.regionKey || null;
+  if (!base) {
+    return Promise.resolve({ ok: false, configured: false, reason: 'PROXY_NOT_CONFIGURED', places: [], fallback: 'sample' });
+  }
+  if (!regionKey || !PLACES[regionKey]) {
+    // 샘플 5개 지역 외에는 템플릿 슬롯으로 안전하게 유지합니다.
+    return Promise.resolve({ ok: false, configured: true, reason: 'REGION_NOT_SUPPORTED', places: [], fallback: 'template' });
+  }
+  const regionLabel = REGIONS[regionKey] ? REGIONS[regionKey].name : String(regionName || '').trim();
+  const qs = new URLSearchParams();
+  qs.set('region', regionLabel);
+  qs.set('keyword', opts.keyword || regionLabel);
+  const areaCode = opts.areaCode || REGION_AREA_CODES[regionKey];
+  if (areaCode) qs.set('areaCode', String(areaCode));
+  if (opts.sigunguCode) qs.set('sigunguCode', String(opts.sigunguCode));
+  if (opts.contentTypeId) qs.set('contentTypeId', String(opts.contentTypeId));
+  qs.set('numOfRows', String(Math.min(100, Math.max(1, Number(opts.numOfRows) || 48))));
+  qs.set('pageNo', String(Math.max(1, Number(opts.pageNo) || 1)));
+  const url = base + '/tourapi/search?' + qs.toString();
+
+  return fetchJsonWithTimeout(url, opts.timeoutMs).then(function (x) {
+    const res = x.res;
+    const data = x.data;
+    if (!res.ok) {
+      const err = (data && data.error) || ('HTTP_' + res.status);
+      remoteStatus.lastError = { status: res.status, error: err, at: new Date().toISOString() };
+      return { ok: false, configured: true, status: res.status, error: err, message: (data && data.message) || '', places: [], fallback: 'sample' };
+    }
+    const rawItems = data && Array.isArray(data.items) ? data.items : [];
+    const places = rawItems.map(function (it) { return toAppPlaceFromTourApi(it, regionKey); }).filter(Boolean);
+    if (!places.length) {
+      return { ok: true, configured: true, status: 200, places: [], totalCount: (data && data.totalCount) || 0, fallback: 'sample', note: 'EMPTY_RESULT' };
+    }
+    remoteRegionPlaces[regionKey] = places;
+    remoteStatus.lastError = null;
+    remoteStatus.lastRegionKey = regionKey;
+    remoteStatus.lastFetchedAt = new Date().toISOString();
+    return { ok: true, configured: true, status: 200, places: places, totalCount: (data && data.totalCount) || places.length, source: DATA_SOURCE.TOURAPI, regionKey: regionKey };
+  }).catch(function (err) {
+    remoteStatus.lastError = { status: 0, error: 'NETWORK_ERROR', message: String((err && err.message) || err), at: new Date().toISOString() };
+    return { ok: false, configured: true, status: 0, error: 'NETWORK_ERROR', message: String((err && err.message) || err), places: [], fallback: 'sample' };
+  });
+}
+
+function applyDetailToRemotePlace(contentId, detail) {
+  const cid = String(contentId || '');
+  if (!cid || !detail) return null;
+  const keys = Object.keys(remoteRegionPlaces);
+  for (let i = 0; i < keys.length; i++) {
+    const list = remoteRegionPlaces[keys[i]];
+    for (let j = 0; j < list.length; j++) {
+      const p = list[j];
+      if (p.contentId === cid) {
+        const common = detail.common || {};
+        if (common.overview) p.desc = common.overview;
+        if (common.address) p.address = common.address;
+        if (common.tel) p.tel = common.tel;
+        if (common.homepageUrl) p.homepageUrl = common.homepageUrl;
+        p.tourDetail = {
+          hours: detail.hours || '',
+          checkIn: detail.checkIn || '', checkOut: detail.checkOut || '',
+          restDate: detail.restDate || '',
+          admission: detail.admission || '',
+          parking: detail.parking || '',
+          infoCenter: detail.infoCenter || '',
+          reservation: detail.reservation || '',
+          firstMenu: detail.firstMenu || '',
+          eventPeriod: detail.eventPeriod || '',
+          homepage: detail.homepage || '',
+          homepageUrl: detail.homepageUrl || '',
+          overview: common.overview || '',
+          fetchedAt: detail.fetchedAt || new Date().toISOString()
+        };
+        remoteStatus.lastDetailAt = new Date().toISOString();
+        return p;
+      }
+    }
+  }
+  return null;
+}
+
+// TourAPI 상세(detailCommon2 + detailIntro2) 조회 → 로드된 장소의 tourDetail에 병합
+export function fetchPlaceDetailRemote(place) {
+  const base = getProxyBaseUrl();
+  if (!base) {
+    return Promise.resolve({ ok: false, configured: false, reason: 'PROXY_NOT_CONFIGURED' });
+  }
+  const contentId = place && (place.contentId || (String(place.id || '').indexOf('tourapi-') === 0 ? String(place.id).slice(8) : ''));
+  if (!contentId) {
+    return Promise.resolve({ ok: false, configured: true, reason: 'CONTENT_ID_REQUIRED' });
+  }
+  const qs = new URLSearchParams();
+  qs.set('contentId', String(contentId));
+  if (place.contentTypeId) qs.set('contentTypeId', String(place.contentTypeId));
+  const url = base + '/tourapi/detail?' + qs.toString();
+
+  return fetchJsonWithTimeout(url).then(function (x) {
+    const res = x.res;
+    const data = x.data;
+    if (!res.ok) {
+      return { ok: false, configured: true, status: res.status, error: (data && data.error) || ('HTTP_' + res.status), message: (data && data.message) || '' };
+    }
+    if (!data) return { ok: false, configured: true, status: res.status, error: 'INVALID_RESPONSE' };
+    applyDetailToRemotePlace(contentId, data);
+    return { ok: true, configured: true, status: 200, contentId: String(contentId), detail: data };
+  }).catch(function (err) {
+    return { ok: false, configured: true, status: 0, error: 'NETWORK_ERROR', message: String((err && err.message) || err) };
+  });
+}
+
 // ---- 연결 상태 대시보드 ----
 export function getConnectionStatus() {
   const proxyOn = !!(CONFIG.API_PROXY_BASE_URL && CONFIG.API_PROXY_BASE_URL.trim());
@@ -161,10 +429,14 @@ export function getConnectionStatus() {
       key: 'tourapi',
       name: '한국관광공사 TourAPI',
       status: proxyOn ? 'configured' : 'not_connected',
-      statusLabel: proxyOn ? '프록시 설정됨 · Phase 2에서 활성화' : '미연동',
+      statusLabel: proxyOn ? '프록시 설정됨' : '미연동',
       summary: '전국 관광지·음식점·숙박·축제의 실제 명칭·주소·좌표·운영정보·이미지를 제공하는 공공데이터 API입니다.',
-      reason: '서비스키(인증키)는 브라우저에 노출하면 안 되므로 Vercel Functions 같은 서버리스 프록시 뒤에만 둘 수 있습니다. Phase 1에는 키 등록과 프록시 배포가 아직 없습니다.',
-      alternative: '지금은 5개 지역 샘플 데이터로 동작하고, 그 외 지역은 "구조 미리보기(템플릿 슬롯)"로 생성합니다. TourAPI 연동 후 "정보 확인 필요" 슬롯이 실제 장소로 채워집니다.',
+      reason: proxyOn
+        ? ''
+        : '서비스키(인증키)는 브라우저에 노출하면 안 되므로 Vercel Functions 같은 서버리스 프록시 뒤에만 둘 수 있습니다. 아직 config.js에 API_PROXY_BASE_URL이 비어 있습니다.',
+      alternative: proxyOn
+        ? 'config.js의 API_PROXY_BASE_URL 프록시로 TourAPI 실데이터를 불러와 플래너가 사용합니다. 프록시가 503(키 미설정)을 주거나 실패하면 5개 지역 샘플 데이터·템플릿 슬롯으로 자동 폴백합니다.'
+        : '지금은 5개 지역 샘플 데이터로 동작하고, 그 외 지역은 "구조 미리보기(템플릿 슬롯)"로 생성합니다. TourAPI 연동 후 "정보 확인 필요" 슬롯이 실제 장소로 채워집니다.',
       docs: 'docs/04-api-and-cost.md'
     },
     {

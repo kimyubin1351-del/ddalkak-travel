@@ -29,6 +29,7 @@ const state = {
   ui: { deleteConfirmId: null, checklistOpenId: null },
   share: null,
   toast: null,
+  generating: false,
   storageAvailable: true
 };
 
@@ -467,6 +468,7 @@ function handleAction(action, d, elm, event) {
     case 'open-sheet': {
       state.sheet = { day: Number(d.day) || 1, itemId: d.item, mode: 'detail' };
       render();
+      maybeLoadRemoteDetail(Number(d.day) || 1, d.item);
       break;
     }
     case 'close-sheet': {
@@ -632,6 +634,29 @@ function generateTrip() {
     return;
   }
 
+  // STEP 5: 프록시가 설정되어 있으면 TourAPI 실데이터를 먼저 시도하고,
+  // 503(키 미설정)·실패·빈 결과면 기존 샘플/템플릿으로 조용히 폴백합니다.
+  if (dp.isProxyConfigured()) {
+    const regionKey = dp.resolveRegionKey(inp.destination);
+    if (regionKey && dp.isSampleRegion(regionKey)) {
+      if (state.generating) return;
+      state.generating = true;
+      showToast('TourAPI 실데이터를 불러오는 중…');
+      dp.fetchRegionPlacesRemote(inp.destination).then(function (res) {
+        state.generating = false;
+        finishGenerateTrip(res && res.ok && res.places && res.places.length ? 'tourapi' : 'fallback');
+      }).catch(function () {
+        state.generating = false;
+        finishGenerateTrip('fallback');
+      });
+      return;
+    }
+  }
+  finishGenerateTrip('local');
+}
+
+function finishGenerateTrip(source) {
+  const inp = state.input;
   state.draftTrip = planner.createTripFromInput(inp);
   state.activePlanId = state.draftTrip.plans[0].id;
   state.activeDay = 1;
@@ -640,7 +665,30 @@ function generateTrip() {
   state.sheet = null;
   state.view = 'plans';
   render({ scrollTop: true });
-  showToast('3가지 콘셉트 여행을 만들었습니다.');
+  if (source === 'tourapi') showToast('TourAPI 실데이터로 3가지 콘셉트 여행을 만들었습니다.');
+  else if (source === 'fallback') showToast('TourAPI 응답이 없어 샘플 데이터로 3가지 콘셉트 여행을 만들었습니다.');
+  else showToast('3가지 콘셉트 여행을 만들었습니다.');
+}
+
+// STEP 5: TourAPI 실데이터 장소의 상세(운영시간·휴무일·입장료 등)를 열 때 지연 로드
+function maybeLoadRemoteDetail(dayNumber, itemId) {
+  if (!dp.isProxyConfigured()) return;
+  const plan = activePlan();
+  const trip = state.draftTrip;
+  if (!trip || !plan || !plan.days) return;
+  const day = plan.days.filter(function (x) { return x.day === dayNumber; })[0];
+  if (!day) return;
+  const item = day.items.filter(function (x) { return x.id === itemId; })[0];
+  if (!item) return;
+  const place = dp.getPlace(plan, item.placeId);
+  if (!place || place.dataSource !== DATA_SOURCE.TOURAPI || !place.contentId || place.tourDetail || place._detailLoading) return;
+  place._detailLoading = true;
+  dp.fetchPlaceDetailRemote(place).then(function (res) {
+    place._detailLoading = false;
+    if (res && res.ok && state.sheet && state.sheet.day === dayNumber && state.sheet.itemId === itemId) render();
+  }).catch(function () {
+    place._detailLoading = false;
+  });
 }
 
 // ---------- 변경/입력 이벤트 ----------

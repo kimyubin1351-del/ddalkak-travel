@@ -61,6 +61,10 @@
   - 이미지(`firstimage`)는 핫링크보다 Storage에 캐시하고 출처를 기록하는 것을 권장합니다.
   - 제3자 권리(인물 사진, 상표 등)가 포함될 수 있으므로 그대로 재판매·2차 가공 판매는 피합니다.
   - 포털 약관 변경 시 재확인.
+- **STEP 5 구현 메모 (r3, 프록시 + 프론트 어댑터)**
+  - 이 저장소에 `vercel.json`, `api/tourapi/search.js`, `api/tourapi/detail.js`가 포함되어 있습니다.
+  - **연결 3단계**: ① Vercel **Settings → Environment Variables**에 `TOURAPI_KEY` 등록(값은 코드·config에 절대 넣지 않음) → ② `projects/ddalkak-travel` 루트를 Vercel에 배포 → ③ `config.js`의 `API_PROXY_BASE_URL`에 `https://<프로젝트>.vercel.app/api` 입력.
+  - 프록시가 `503 TOURAPI_KEY_NOT_CONFIGURED`를 돌려주거나 실패하면 앱은 기존 샘플 5개 지역/템플릿 슬롯으로 자동 폴백합니다. 상세한 파라미터·응답·CORS는 `api/README.md` 참고.
 
 ### 3.2 카카오맵 JavaScript SDK
 

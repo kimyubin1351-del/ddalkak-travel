@@ -269,6 +269,8 @@ function buildSamplePlan(trip, regionKey, conceptKey) {
     image: concept.image,
     recommendedFor: concept.recommendedFor,
     dataMode: 'sample',
+    // STEP 5: 프록시로 받은 TourAPI 실데이터로 일정을 만들면 'tourapi' (좌표·동선 계산은 sample과 동일)
+    liveSource: (regionPlaces.length && regionPlaces[0].dataSource === DATA_SOURCE.TOURAPI) ? DATA_SOURCE.TOURAPI : DATA_SOURCE.SAMPLE,
     regionKey: regionKey,
     lodgingId: lodging ? lodging.id : null,
     isRainyPreview: false,
@@ -850,7 +852,11 @@ export function buildShareText(trip, plan) {
   lines.push('예상 비용: ₩' + c.totalCost.toLocaleString('ko-KR') + ' (1인 ₩' + c.perPersonCost.toLocaleString('ko-KR') + ')');
   lines.push('완성도 점수: ' + plan.score.total + '/100 (' + plan.score.grade + ')');
   if (plan.dataMode === 'sample') {
-    lines.push('※ 샘플 데이터 기반 일정입니다. 실제 영업 정보는 방문 전 확인하세요.');
+    if (plan.liveSource === DATA_SOURCE.TOURAPI) {
+      lines.push('※ TourAPI 실데이터 기반 일정입니다. 요금·운영정보는 방문 전 한 번 더 확인하세요.');
+    } else {
+      lines.push('※ 샘플 데이터 기반 일정입니다. 실제 영업 정보는 방문 전 확인하세요.');
+    }
   } else {
     lines.push('※ TourAPI 연동 전 템플릿 일정입니다. 실제 장소 정보는 "정보 확인 필요" 상태입니다.');
   }
